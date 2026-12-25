@@ -43,6 +43,17 @@ h1,h2,h3{margin:.2em 0}.muted{color:var(--ink2)}
 .qr{background:#fff;border-radius:14px;padding:8px;width:min(30vh,220px);aspect-ratio:1}.qr svg{width:100%;height:100%;display:block}
 .code{font-size:48px;font-weight:800;letter-spacing:.2em;color:var(--gold)}
 .names input{width:220px;text-align:center}
+/* player screen: you = orange, opponent = gray */
+#player .clk.me{background:#4a2408;border-color:#9a4a0c}#player .clk.me.on{background:#c2560c;border-color:#fb923c}
+#player .clk.opp{background:#2b2e38;border-color:#3d414d;color:#c3c7d1}#player .clk.opp.on{background:#4b505e;border-color:#aab0bf;color:#fff}
+#player .clk.low b{color:#fecaca}
+#player .view{border:4px solid transparent}
+#player .view.mine{background:#3d200a;border-color:#f97316}#player .view.theirs{background:#262933;border-color:#6b7280}
+#player .view .whose{font-weight:800;font-size:clamp(16px,2.4vw,26px)}.view.mine .whose{color:#fb923c}.view.theirs .whose{color:#c3c7d1}
+#player .banner:not(:empty){border-radius:16px;padding:10px 14px}
+#player .banner.me-correct{background:#16a34a;color:#fff}#player .banner.me-wrong{background:#dc2626;color:#fff}
+#player .banner.opp-correct{background:#fde047;color:#2b2300}#player .banner.opp-wrong{background:#f9a8d4;color:#4a0b2b}
+#player .banner.me-pass{background:#f97316;color:#251000}#player .banner.opp-pass{background:#6b7280;color:#fff}
 </style>
 </head>
 <body>
@@ -305,7 +316,7 @@ async function startHost(gameId,old){
     conns:new Set(),seats:[null,null],r:null,items:[],history:[],banner:'',tone:'',counted:false,peer:null,net:''};
   show('host');setRound();save();openPeer(old?10:5);
 }
-const say=(text,tone)=>{H.banner=text;H.tone=tone||''};
+const say=(text,tone,ev)=>{H.banner=text;H.tone=tone||'';H.ev=ev||null};
 function setRound(){
   const t=H.topics[H.round];H.history=[];say('');H.counted=false;H.sig='';
   H.items=t?shuffle(t.items.slice()):[];H.r=newRound(H.items.length,H.round%2);
@@ -356,7 +367,7 @@ async function openPeer(tries){
 /* what the player screen gets: never the answers of items still to come */
 function snapshot(){
   const r=H.r,t=H.topics[H.round],x=H.items[r.idx],live=r.phase==='run'||r.phase==='pass';
-  return{t:'state',names:H.names,wins:H.wins,rem:r.rem,streak:r.streak,turn:r.turn,phase:r.phase,running:live,tone:H.tone,
+  return{t:'state',names:H.names,wins:H.wins,rem:r.rem,streak:r.streak,turn:r.turn,phase:r.phase,running:live,tone:H.tone,ev:H.ev,
     round:Math.min(H.round+1,H.topics.length),total:H.topics.length,topic:t?t.name:'',banner:H.banner,winner:r.winner,match:matchWinner(),
     item:(live&&x)?{id:x.id,q:x.q||'',img:!!x.img}:null,sound:soundOn};
 }
@@ -408,11 +419,11 @@ function act(kind){
     if(H.counted){if(r.winner!==null)H.wins[r.winner]--;H.counted=false;save()}
     H.r=h;h.prev='run';h.phase='pause';say('Undone. Paused.');H.sig='';return after()}
   if(r.phase!=='run')return;
-  if(kind==='wrong'){say(`✗ ${H.names[r.turn]}: Wrong`,'bad');play('wrong');renderHost();return broadcast()}
+  if(kind==='wrong'){say(`✗ ${H.names[r.turn]}: Wrong`,'bad',{by:r.turn,kind:'wrong'});play('wrong');renderHost();return broadcast()}
   settle(r,now);if(r.phase!=='run')return after();
   const before=structuredClone(r),answer=H.items[r.idx].a,who=H.names[r.turn];
-  if(kind==='correct'){const res=correct(r,now);H.history.push(before);say(`✓ ${who}: Correct (it was ${answer})`+(res.bonus?' · +5 seconds!':''),'good');play(res.bonus?'bonus':'correct')}
-  if(kind==='pass'){pass(r,now);H.history.push(before);say(`${who}: Pass (it was ${answer})`,'skip');play('pass')}
+  if(kind==='correct'){const res=correct(r,now);H.history.push(before);say(`✓ ${who}: Correct (it was ${answer})`+(res.bonus?' · +5 seconds!':''),'good',{by:before.turn,kind:'correct',answer,bonus:res.bonus});play(res.bonus?'bonus':'correct')}
+  if(kind==='pass'){pass(r,now);H.history.push(before);say(`${who}: Pass (it was ${answer})`,'skip',{by:before.turn,kind:'pass',answer});play('pass')}
   after();
 }
 setInterval(()=>{if(!H||(H.r.phase!=='run'&&H.r.phase!=='pass'))return;
@@ -473,21 +484,32 @@ setInterval(()=>{if(!P||P.full||!P.peer)return;
   if(quiet&&Date.now()-(P.tried||0)>3000){if(P.joined){$('#pBanner').textContent='Waiting for the host…';$('#pPass').disabled=true}connect(P)}},1500);
 $('#pPass').onclick=()=>{const s=P&&P.s;if(s&&s.item&&s.turn===s.you&&s.phase==='run'){$('#pPass').disabled=true;send(P.conn,{t:'pass',item:s.item.id})}};
 document.addEventListener('keydown',e=>{if(!$('#player').hidden&&(e.code==='KeyP'||e.code==='Space')&&!e.repeat){e.preventDefault();$('#pPass').click()}});
+function message(s){ /* text and color for this player's side */
+  const e=s.ev;if(!e)return[s.banner,''];
+  const me=e.by===s.you,who=me?'You':s.names[e.by];
+  const text=e.kind==='correct'?`✓ ${who} answered correctly: ${e.answer}${e.bonus?' · +5 seconds!':''}`
+    :e.kind==='wrong'?`✗ ${who} answered wrong`
+    :`${who} passed. It was ${e.answer}`;
+  return[text,(me?'me-':'opp-')+e.kind];
+}
 function renderPlayer(){
   const p=P,s=p&&p.s;if(!s)return;
   const rem=s.rem.slice();if(s.running)rem[s.turn]-=nowMs()-p.at;
-  drawClocks('#player',{...s,rem});
+  drawClocks('#player',{...s,rem,names:s.names.map((n,i)=>i===s.you?n+' (you)':n)});
+  $$('#player .clk').forEach(el=>{const me=+el.dataset.p===s.you;el.classList.toggle('me',me);el.classList.toggle('opp',!me)});
   $('#pInfo').textContent=`You are ${s.names[s.you]} · Round ${s.round} of ${s.total}`;
   const mine=s.phase==='run'&&s.turn===s.you;$('#pPass').disabled=!mine;$('#pPass').textContent=mine?'Pass':s.phase==='run'?`${s.names[s.turn]}’s turn`:'Pass';
-  $('#pBanner').textContent=s.banner;$('#pBanner').className='banner '+s.tone;
-  const it=s.item,sig=[s.phase,it&&it.id,s.match,s.winner,s.topic,s.names.join()].join('|');
+  const[text,color]=message(s);$('#pBanner').textContent=text;$('#pBanner').className='banner '+color;
+  const playing=s.phase==='run'||s.phase==='pass',own=s.turn===s.you;
+  $('#player .view').className='view'+(playing?(own?' mine':' theirs'):'');
+  const it=s.item,sig=[s.phase,s.turn,s.you,it&&it.id,s.match,s.winner,s.topic,s.names.join()].join('|');
   if(sig===p.sig)return;p.sig=sig;
   let html;
-  if(s.match!==null&&(s.phase==='over'||s.phase==='ready'))html=`<div class="big">${s.match==='tie'?'It’s a tie!':esc(s.names[s.match])+' wins the game!'}</div><div class="big">${s.wins[0]} : ${s.wins[1]}</div>`;
-  else if(s.phase==='ready')html=`<div class="muted">Next topic</div><div class="big">${esc(s.topic)}</div><div>${esc(s.names[s.turn])} starts</div>`;
-  else if(s.phase==='over')html=`<div class="big">${s.winner===null?'Exactly equal time':esc(s.names[s.winner])+' wins the round!'}</div>`;
+  if(s.match!==null&&(s.phase==='over'||s.phase==='ready'))html=`<div class="big">${s.match==='tie'?'It’s a tie!':s.match===s.you?'You win the game!':esc(s.names[s.match])+' wins the game!'}</div><div class="big">${s.wins[0]} : ${s.wins[1]}</div>`;
+  else if(s.phase==='ready')html=`<div class="muted">Next topic</div><div class="big">${esc(s.topic)}</div><div>${s.turn===s.you?'You start':esc(s.names[s.turn])+' starts'}</div>`;
+  else if(s.phase==='over')html=`<div class="big">${s.winner===null?'Exactly equal time':s.winner===s.you?'You win the round!':esc(s.names[s.winner])+' wins the round!'}</div>`;
   else if(s.phase==='pause')html='<div class="big">Paused</div>';
-  else if(it)html=it.img?(p.imgs.has(it.id)?`<img class="pic" alt="" src="${p.imgs.get(it.id)}">`:'<div class="muted">Loading photo…</div>'):`<div class="qtext">${esc(it.q)}</div>`;
+  else if(it)html=`<div class="whose">${own?'Your question':esc(s.names[s.turn])+'’s question'}</div>`+(it.img?(p.imgs.has(it.id)?`<img class="pic" alt="" src="${p.imgs.get(it.id)}">`:'<div class="muted">Loading photo…</div>'):`<div class="qtext">${esc(it.q)}</div>`);
   else html='';
   $('#pView').innerHTML=html;
 }
