@@ -48,6 +48,7 @@ h1,h2,h3{margin:.2em 0}.muted{color:var(--ink2)}
 <section id="home" class="page">
   <h1 class="title">Duel Night</h1>
   <p class="muted" style="text-align:center">Two players, two clocks, one winner per topic.</p>
+  <div class="row"><button id="create" class="green" style="font-size:24px;padding:16px 32px">Create a Room</button></div>
   <div class="row"><button class="pri" data-go="library">Topics</button><button class="pri" data-go="games">Games</button><button id="goJoin">Join a room</button></div>
   <div class="row"><button id="resume" class="green" hidden></button></div>
 </section>
@@ -82,6 +83,7 @@ h1,h2,h3{margin:.2em 0}.muted{color:var(--ink2)}
 
 <section id="games" class="page" hidden>
   <div class="row"><button data-go="home">← Home</button><h2 class="grow">Games</h2><button id="addGame" class="pri">New game</button></div>
+  <div class="muted">Press Play on a game to create its room.</div>
   <div id="gameList" class="card"></div>
 </section>
 
@@ -476,6 +478,16 @@ function renderPlayer(){
 setInterval(()=>{if(P&&P.s&&P.s.running)renderPlayer()},100);
 $('#pFull').onclick=()=>{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen()};
 
+/* ---------- sample topic, added once so the game can be tried right away ---------- */
+const SAMPLE='Hungary:Budapest,France:Paris,Italy:Rome,Spain:Madrid,Germany:Berlin,Austria:Vienna,Portugal:Lisbon,Greece:Athens,Poland:Warsaw,the Czech Republic:Prague,Romania:Bucharest,Bulgaria:Sofia,Serbia:Belgrade,Croatia:Zagreb,Azerbaijan:Baku,Türkiye:Ankara,Georgia:Tbilisi,the United Kingdom:London,Ireland:Dublin,Norway:Oslo,Sweden:Stockholm,Finland:Helsinki,Denmark:Copenhagen,Japan:Tokyo,China:Beijing,South Korea:Seoul,Egypt:Cairo,Canada:Ottawa,Australia:Canberra,Brazil:Brasília,Argentina:Buenos Aires,Mexico:Mexico City,Peru:Lima,Cuba:Havana,Thailand:Bangkok,Iran:Tehran,Iraq:Baghdad,Uzbekistan:Tashkent,Morocco:Rabat,Kenya:Nairobi';
+async function seed(){
+  if(ls.get('duel-seeded'))return;
+  await put('topics',{id:'sample-capitals',name:'Capitals of countries',items:SAMPLE.split(',').map((s,i)=>{const[c,a]=s.split(':');return{id:'cap'+i,q:`Capital of ${c}?`,a}})});
+  await put('games',{id:'sample-game',name:'Demo game',topicIds:['sample-capitals']});
+  ls.set('duel-seeded',1);
+}
+$('#create').onclick=async()=>{const gs=await all('games');if(gs.length===1&&gs[0].topicIds.length)startHost(gs[0].id);else openGames()};
+
 /* ---------- navigation ---------- */
 function home(){
   show('home');const m=ls.get('duel-match'),b=$('#resume');
@@ -490,7 +502,7 @@ $('#joinForm').onsubmit=e=>{e.preventDefault();const code=$('#jCode').value.trim
   audio();ls.set('duel-name',name);joinRoom(code,name)};
 $('#jName').value=ls.get('duel-name')||'';
 const qp=new URLSearchParams(location.search),room=qp.get('room');
-if(room&&/^\d{4}$/.test(room)){$('#jCode').value=room;show('join');if(qp.get('view'))joinRoom(room,'')}else home();
+if(room&&/^\d{4}$/.test(room)){$('#jCode').value=room;show('join');if(qp.get('view'))joinRoom(room,'')}else seed().catch(()=>{}).then(home);
 </script>
 </body>
 </html>
