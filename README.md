@@ -5,7 +5,7 @@ A two-player quiz duel game with a host screen and a player screen.
 ## How to play
 1. **Topics:** add photos (the file name is the answer), folders of photos, or written questions (`question | answer`).
 2. **Games:** pick topics into a game. Use an odd number.
-3. **Play:** players scan the QR code or type the 4-digit room code. The host sees the answers.
+3. **Play:** click **Copy player link** and send it to both players (the link stays the same), then press **Play**. The first to join is Player 1, the second is Player 2. Players have one **Pass** button.
 
 ## Rules
 - 45 seconds for each player. Player 1 starts round 1, Player 2 starts round 2, and so on.
